@@ -16,11 +16,12 @@ schools that weren't picked.
 > [!NOTE]
 > **Status:** Layers 1–2 (data) and Layer 3 (the scorer) are built. Gemma 12B has
 > scored all 733 in-depth feature stories twice with the reworded Focus, and the two
-> runs are averaged. Layer 4 (the chance bar) is merged and refitted, and
-> the advice model comes next. See [Roadmap](#roadmap).
+> runs are averaged. Layer 4 (the chance bar) is merged and refitted. The advice model's
+> first round (QDoRA fine-tuned Gemma 4 12B) is trained and runs in Ollama; testing it
+> against the untrained model comes next. See [Roadmap](#roadmap).
 
 ![Python 3.14](https://img.shields.io/badge/python-3.14-3776ab)
-![Tests: 312 passing, offline](https://img.shields.io/badge/tests-312%20passing%2C%20offline-2ea44f)
+![Tests: 329 passing, offline](https://img.shields.io/badge/tests-329%20passing%2C%20offline-2ea44f)
 ![Data: local only](https://img.shields.io/badge/story%20text-never%20committed-lightgrey)
 
 ---
@@ -87,7 +88,7 @@ flowchart TD
     class advice todo
 ```
 
-Dashed boxes aren't on `main` yet.
+The dashed box is trained but not evaluated yet.
 
 **Why this shape?** A language model asked "what are this story's chances?" will
 confidently make up a number. Here the number comes from a small statistical model
@@ -405,7 +406,7 @@ cd Best-of-sno-llm-advisor
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r best_of_sno/requirements.txt pytest
 
-python -m pytest best_of_sno/tests -q    # 312 tests, fully offline, ~3 s
+python -m pytest best_of_sno/tests -q    # 329 tests, fully offline, ~3 s
 ```
 
 Dependencies are deliberately small: `requests`, `feedparser`, `beautifulsoup4`,
@@ -449,7 +450,11 @@ python -m best_of_sno.advice export-train         # -> data/advice/train.jsonl f
 python -m best_of_sno.advice check-train          # no held-out stories, everything fits
 #    upload train.jsonl to MyDrive/sno-advisor/, run notebooks/qdora_advice.ipynb on Colab Pro
 
-# 7. Refresh the README charts
+# 7. Test the fine-tuned model against the Gemma it started from (needs Ollama)
+python -m best_of_sno.advice_eval all             # writes advice with both models, checks it, makes vote.html
+python -m best_of_sno.advice_eval report votes_*.json   # after editors vote: un-blind and count
+
+# 8. Refresh the README charts
 python docs/images/make_charts.py
 ```
 
@@ -478,6 +483,8 @@ pick up where it stopped.
 | `python -m best_of_sno.advice export-examples [--n 100] [--round R --skip-rounds round0]` · `import [--round R]` | Batches for Claude subagents (25 stories each), skipping stories already done · check their advice |
 | `python -m best_of_sno.advice export-train` · `check-train` | Chat-format JSONL for the Colab notebook (refuses held-out stories) · check it before uploading |
 | `python -m best_of_sno.advice embed` · `inspire ID` | Cache story embeddings · print "Stories to learn from" for one story |
+| `python -m best_of_sno.advice_eval all` · `run MODEL…` · `check` · `vote-page` | Baseline vs. fine-tuned on the 60 held-out stories: write advice (resumable), code-check it, make the blind voting page · `--models BASELINE FINE_TUNED` |
+| `python -m best_of_sno.advice_eval report votes_*.json` | Un-blind the votes and write `report.md` (counts only, no story text) |
 | `python -m best_of_sno.layer3_trial select` · `run MODEL` · `compare` | The 60-story scorer trial · `run MODEL --variant focus-v2` tries a rubric rewording |
 | `python -m best_of_sno.layer3_trial handscore-page` · `import-owner FILE` | Optional hand-scoring page and import |
 
@@ -528,10 +535,11 @@ best_of_sno/
 ├── layer4.py          Layer 4  · the chance bar (logistic regression)
 ├── advice.py          Advice   · pinned prompt, example batches, code checks, Colab export, stories to learn from
 ├── advice_train.py    Advice   · training helpers the Colab notebook imports (masking, split, padding)
+├── advice_eval.py     Advice   · held-out test: baseline vs. fine-tuned, code checks, blind voting page
 ├── requirements.txt
 ├── data/              (gitignored) CSVs, scores, state, raw pages
 ├── logs/              (gitignored) one log per job
-└── tests/             28 test files, 312 tests, offline
+└── tests/             29 test files, 329 tests, offline
     └── fixtures/      saved real pages, sitemaps and feeds from each site
 docs/
 ├── images/            README charts + the script that draws them
@@ -597,7 +605,7 @@ test and a fix:
 | Training-data prep | ✅ built · `training.csv` ready |
 | Layer 3 · sub-score rubric + scorer | ✅ built · Gemma 12B scored 733 features |
 | Layer 4 · chance bar | ✅ built (PR #14): logistic regression, Low / Medium / High |
-| Advice model | 🟨 pre-training steps built (`advice.py`); 299 round-0 examples written and checked; Colab notebook ready (`notebooks/qdora_advice.ipynb`); next: train on Colab Pro. QDoRA-fine-tuned Gemma 12B ([design](docs/superpowers/specs/2026-11-03-advice-model-design.md)) |
+| Advice model | 🟨 round 0 trained on Colab: QDoRA-fine-tuned Gemma 4 12B, 299 examples (284 train, 15 validation), running in Ollama as `sno-advisor:r0`; evaluation built (`advice_eval.py`); next: run it on the 60 held-out stories ([design](docs/superpowers/specs/2026-11-03-advice-model-design.md)) |
 
 Also on the list:
 - find out why Layer 4 gains little from the scores within one school: the
